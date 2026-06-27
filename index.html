@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bouncing Ball Game</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #111;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            color: #00ffcc;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+        }
+
+        #menu {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: #222;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 2px solid #333;
+            max-width: 400px;
+            width: 100%;
+        }
+
+        .mode-btn {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            padding: 12px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn:hover {
+            background: #00ffcc;
+            color: #111;
+            font-weight: bold;
+            transform: scale(1.02);
+        }
+
+        .mode-desc {
+            font-size: 12px;
+            display: block;
+            margin-top: 4px;
+            opacity: 0.8;
+        }
+
+        #game-container {
+            display: none;
+            position: relative;
+        }
+
+        canvas {
+            background: #050505;
+            border: 4px solid #333;
+            border-radius: 5px;
+            box-shadow: 0 0 20px rgba(0,255,204,0.1);
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #ff3333;
+        }
+
+        #game-over-screen h2 {
+            color: #ff3333;
+            margin-top: 0;
+        }
+
+        #restart-btn {
+            background: #ff3333;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        #restart-btn:hover {
+            background: #ff6666;
+        }
+        
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #888;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Paddle Bounce</h1>
+
+    <div id="menu">
+        <button class="mode-btn" onclick="startGame('easy')">
+            🟢 Easy Mode
+            <span class="mode-desc">"The ball goes slow. Ball doesn't speed up. Classic."</span>
+        </button>
+        <button class="mode-btn" onclick="startGame('semi-easy')">
+            🟡 Semi-Easy Mode
+            <span class="mode-desc">"The ball goes slow, but it speeds up when it bounced."</span>
+        </button>
+        <button class="mode-btn" onclick="startGame('normal')">
+            🟠 Normal Mode
+            <span class="mode-desc">"The ball goes not slow, but not fast too. It speeds up when bounced to a wall."</span>
+        </button>
+        <button class="mode-btn" onclick="startGame('semi-hard')">
+            🔴 Semi-Hard Mode
+            <span class="mode-desc">"The ball is faster, but not that fast. It speeds up when bouncing."</span>
+        </button>
+        <button class="mode-btn" onclick="startGame('hard')">
+            💀 Hard Mode
+            <span class="mode-desc">"The ball is lot faster than normal, the ball splits in two on contact with a wall."</span>
+        </button>
+        <div class="controls-hint">Use <b>A</b> to move Left, <b>D</b> to move Right</div>
+    </div>
+
+    <div id="game-container">
+        <div id="ui-overlay">Score: <span id="score-display">0</span></div>
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        
+        <div id="game-over-screen">
+            <h2>YOU LOSE</h2>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button id="restart-btn" onclick="returnToMenu()">Back to Menu</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elements
+        const menu = document.getElementById('menu');
+        const gameContainer = document.getElementById('game-container');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const scoreDisplay = document.getElementById('score-display');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        // Game State
+        let currentMode = 'normal';
+        let isPlaying = false;
+        let score = 0;
+        let balls = [];
+        
+        // Stick / Paddle Properties
+        const paddle = {
+            width: 120,
+            height: 15,
+            x: 0,
+            y: 0,
+            speed: 8,
+            color: '#00ffcc'
+        };
+
+        // Keyboard tracking
+        const keys = {
+            a: false,
+            d: false
+        };
+
+        // Event Listeners for controls
+        window.addEventListener('keydown', (e) => {
+            if (e.key.toLowerCase() === 'a') keys.a = true;
+            if (e.key.toLowerCase() === 'd') keys.d = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key.toLowerCase() === 'a') keys.a = false;
+            if (e.key.toLowerCase() === 'd') keys.d = false;
+        });
+
+        // Initialize a single ball configuration
+        function createBall(x, y, dx, dy, speed) {
+            return {
+                x: x,
+                y: y,
+                radius: 10,
+                dx: dx,
+                dy: dy,
+                baseSpeed: speed,
+                currentSpeed: speed,
+                color: '#ffffff'
+            };
+        }
+
+        function startGame(mode) {
+            currentMode = mode;
+            menu.style.display = 'none';
+            gameContainer.style.display = 'block';
+            gameOverScreen.style.display = 'none';
+            
+            score = 0;
+            scoreDisplay.textContent = score;
+            isPlaying = true;
+
+            // Reset paddle position to center bottom
+            paddle.x = (canvas.width - paddle.width) / 2;
+            paddle.y = canvas.height - 30;
+
+            // Clear old balls
+            balls = [];
+
+            // Set up initial ball based on mode rules
+            let initialSpeed = 4;
+            if (mode === 'easy' || mode === 'semi-easy') {
+                initialSpeed = 3; 
+            } else if (mode === 'normal') {
+                initialSpeed = 5;
+            } else if (mode === 'semi-hard') {
+                initialSpeed = 6.5;
+            } else if (mode === 'hard') {
+                initialSpeed = 8;
+            }
+
+            // Random initial X direction (-1 or 1), always goes down initially (-1)
+            let dirX = Math.random() > 0.5 ? 1 : -1;
+            // Introduce a bit of an angle so it's not perfectly 45 degrees
+            let angleX = dirX * (0.6 + Math.random() * 0.4); 
+            
+            balls.push(createBall(canvas.width / 2, 100, angleX, 1, initialSpeed));
+
+            // Start game loop
+            requestAnimationFrame(gameLoop);
+        }
+
+        function returnToMenu() {
+            gameContainer.style.display = 'none';
+            menu.style.display = 'flex';
+        }
+
+        function triggerGameOver() {
+            isPlaying = false;
+            finalScoreDisplay.textContent = score;
+            gameOverScreen.style.display = 'block';
+        }
+
+        // Main Loop
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            update();
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            // 1. Move Paddle
+            if (keys.a && paddle.x > 0) {
+                paddle.x -= paddle.speed;
+            }
+            if (keys.d && paddle.x < canvas.width - paddle.width) {
+                paddle.x += paddle.speed;
+            }
+
+            // 2. Process all existing balls
+            let ballsToSpawn = []; // Holds new split balls for hard mode
+
+            for (let i = balls.length - 1; i >= 0; i--) {
+                let ball = balls[i];
+
+                // Normalize direction vectors to maintain correct speeds
+                let length = Math.sqrt(ball.dx * ball.dx + ball.dy * ball.dy);
+                let moveX = (ball.dx / length) * ball.currentSpeed;
+                let moveY = (ball.dy / length) * ball.currentSpeed;
+
+                ball.x += moveX;
+                ball.y += moveY;
+
+                // Wall Collision (Left / Right)
+                if (ball.x - ball.radius <= 0) {
+                    ball.x = ball.radius;
+                    ball.dx = -ball.dx;
+                    handleWallBounce(ball, ballsToSpawn);
+                } else if (ball.x + ball.radius >= canvas.width) {
+                    ball.x = canvas.width - ball.radius;
+                    ball.dx = -ball.dx;
+                    handleWallBounce(ball, ballsToSpawn);
+                }
+
+                // Ceiling Collision
+                if (ball.y - ball.radius <= 0) {
+                    ball.y = ball.radius;
+                    ball.dy = -ball.dy;
+                    handleGeneralBounce(ball);
+                }
+
+                // Stick / Paddle Collision Check
+                if (ball.y + ball.radius >= paddle.y && 
+                    ball.y - ball.radius <= paddle.y + paddle.height &&
+                    ball.x + ball.radius >= paddle.x && 
+                    ball.x - ball.radius <= paddle.x + paddle.width) {
+                    
+                    // Bounce up
+                    ball.y = paddle.y - ball.radius;
+                    ball.dy = -Math.abs(ball.dy);
+
+                    // Add dynamic angle influence depending on where it hits the paddle
+                    let paddleCenter = paddle.x + paddle.width / 2;
+                    let hitPos = ball.x - paddleCenter;
+                    ball.dx = hitPos / (paddle.width / 2); // Ranges roughly from -1 to 1
+
+                    score++;
+                    scoreDisplay.textContent = score;
+
+                    handleGeneralBounce(ball);
+                }
+
+                // Floor Collision (LOSE Condition)
+                if (ball.y - ball.radius > canvas.height) {
+                    balls.splice(i, 1);
+                    // If no balls left on screen, game over
+                    if (balls.length === 0 && ballsToSpawn.length === 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+            }
+
+            // Add newly spawned split balls to the game
+            balls.push(...ballsToSpawn);
+        }
+
+        // Logic for generic bounces (Ceiling or Paddle)
+        function handleGeneralBounce(ball) {
+            if (currentMode === 'semi-easy' || currentMode === 'semi-hard') {
+                ball.currentSpeed += 0.4; // Speeds up on any bounce
+            }
+        }
+
+        // Logic specifically for Wall bounces
+        function handleWallBounce(ball, ballsToSpawn) {
+            if (currentMode === 'semi-easy' || currentMode === 'semi-hard') {
+                ball.currentSpeed += 0.4; // Speeds up on any bounce
+            }
+            
+            if (currentMode === 'normal') {
+                ball.currentSpeed += 0.6; // Specifically speeds up when hitting a wall
+            }
+
+            if (currentMode === 'hard') {
+                // Hard Mode restriction: Cap splitting to avoid crashing the browser (Max 6 active balls)
+                if (balls.length + ballsToSpawn.length < 6) {
+                    // Create a slightly altered angle for the split ball
+                    let splitDx = -ball.dx + (Math.random() * 0.4 - 0.2);
+                    let splitDy = ball.dy + (Math.random() * 0.4 - 0.2);
+                    
+                    // Ensure split ball doesn't instantly trap itself in the wall
+                    let spawnOffsetX = ball.dx > 0 ? -15 : 15; 
+
+                    let splitBall = createBall(
+                        ball.x + spawnOffsetX, 
+                        ball.y, 
+                        splitDx, 
+                        splitDy, 
+                        ball.currentSpeed
+                    );
+                    
+                    ballsToSpawn.push(splitBall);
+                }
+            }
+        }
+
+        // Graphics Generation
+        function render() {
+            // Clear Frame
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Paddle
+            ctx.fillStyle = paddle.color;
+            ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height);
+            // Glowing effect for paddle
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = paddle.color;
+
+            // Draw All Active Balls
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ffffff';
+            for (let ball of balls) {
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.closePath();
+            }
+
+            // Reset shadow blur so text or other objects aren't blurry
+            ctx.shadowBlur = 0;
+        }
+    </script>
+</body>
+</html>
